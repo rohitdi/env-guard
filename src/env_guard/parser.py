@@ -51,11 +51,25 @@ def _unquote(val: str) -> str:
     return val
 
 
+def _closing_quote(line: str) -> int | None:
+    """Find the first unescaped double quote on a physical line."""
+    escaped = False
+    for i, char in enumerate(line):
+        if char == '"' and not escaped:
+            return i
+        escaped = char == "\\" and not escaped
+    return None
+
+
 def parse_env_text(text: str) -> ParsedEnv:
     """Parse dotenv content, preserving order, tracking duplicates, and handling quotes/exports."""
     parsed = ParsedEnv()
-    for line in text.splitlines():
-        stripped = line.strip()
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        stripped = line.lstrip()
         if not stripped or stripped.startswith("#"):
             continue
 
@@ -70,7 +84,18 @@ def parse_env_text(text: str) -> ParsedEnv:
         if not _KEY_RE.match(key):
             continue
 
-        cleaned_raw = _strip_inline_comment(val_part.strip())
+        value = val_part.lstrip()
+        if value.startswith('"') and _closing_quote(value[1:]) is None:
+            # Consume continuation lines only when the value has a closing quote.
+            for end in range(i, len(lines)):
+                closing = _closing_quote(lines[end])
+                if closing is not None:
+                    tail = lines[end][closing + 1:]
+                    if not tail.strip() or (tail[0].isspace() and tail.lstrip().startswith("#")):
+                        value = "\n".join([value, *lines[i:end + 1]])
+                        i = end + 1
+                    break
+        cleaned_raw = _strip_inline_comment(value.strip())
         decoded = _unquote(cleaned_raw)
 
         if key in parsed.values and key not in parsed.duplicates:

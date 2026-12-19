@@ -116,3 +116,29 @@ def test_no_color_env_disables_ansi(tmp_path: Path, monkeypatch, capsys):
     stdout = capsys.readouterr().out
     assert "\033[" not in stdout
     assert "REQ" in stdout
+
+
+def test_multiline_export_preserves_content_and_resumes_after_closing_quote():
+    text = 'export NOTE="first  \r\n\r\n# still text\r\nINNER=value\r\n  \\"end\\"" # comment\r\nNEXT=yes'
+    parsed = parse_env_text(text)
+    assert parsed.values == {"NOTE": 'first  \n\n# still text\nINNER=value\n  "end"', "NEXT": "yes"}
+    assert parsed.raw_values["NOTE"] == '"first  \n\n# still text\nINNER=value\n  \\"end\\""'
+
+
+def test_multiline_fix_round_trips_and_does_not_add_embedded_keys(tmp_path):
+    env = tmp_path / ".env"
+    example = tmp_path / ".env.example"
+    example.write_text('BLOCK="start\nVALUE=inside\nend"\n', encoding="utf-8")
+    assert fix_env_file(env, example) == ["BLOCK"]
+    assert env.read_text(encoding="utf-8") == example.read_text(encoding="utf-8")
+    assert fix_env_file(env, example) == []
+
+
+def test_unclosed_quote_does_not_hide_remaining_assignments():
+    assert parse_env_text('A="unfinished\nB=ok').values["B"] == "ok"
+
+
+def test_multiline_duplicate_uses_last_value_and_keeps_empty_lines():
+    parsed = parse_env_text('A=old\nA="\nnew\n"\nB="separate"\n')
+    assert parsed.duplicates == ["A"]
+    assert parsed.values == {"A": "\nnew\n", "B": "separate"}
