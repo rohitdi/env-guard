@@ -5,7 +5,7 @@ Compare `.env` against `.env.example` to catch missing, extra, empty, and duplic
 ## Features
 
 - Reports **missing**, **empty**, **extra**, and **duplicate** variables without ever printing secret values.
-- Parses comments, inline `#` comments, single/double quotes, escaped characters, `export KEY=`, and `=` inside values.
+- Parses comments, inline `#` comments, single quotes, double-quoted values spanning multiple lines, escaped characters, `export KEY=`, and `=` inside values.
 - `--fix` appends missing keys from `.env.example` safely without touching existing values.
 - `--strict` mode for CI pipelines (fails on extra, empty, or duplicate keys too).
 - `--format json` output for scripts, plus ANSI color output respecting `NO_COLOR` and non-TTY streams.
@@ -71,8 +71,7 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and 
 ### Good first issues
 
 1. Add `--ignore-extra KEY1,KEY2` to allow known local-only keys even in `--strict` mode.
-2. Support multi-line double-quoted values in `parser.py`.
-3. Add a `--check-types` annotation convention in `.env.example` comments (e.g. `# @int`, `# @url`).
+2. Add a `--check-types` annotation convention in `.env.example` comments (e.g. `# @int`, `# @url`).
 
 ## Roadmap
 
