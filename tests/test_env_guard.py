@@ -116,3 +116,39 @@ def test_no_color_env_disables_ansi(tmp_path: Path, monkeypatch, capsys):
     stdout = capsys.readouterr().out
     assert "\033[" not in stdout
     assert "REQ" in stdout
+
+
+def test_annotations_follow_inline_comments_and_last_assignment():
+    example = parse_env_text(
+        'export PORT="" # @int seconds\nURL= # @url\nOTHER="x # @int"\n'
+        'HASH=x#@url\nDUP= # @int\nDUP=last\nIGNORED= # @integer\n'
+    )
+    assert example.annotations == {"PORT": "int", "URL": "url"}
+    env = parse_env_text('PORT="-10"\nURL=postgres://localhost:5432/db#part')
+    assert compare_envs(env, example, check_types=True).invalid_types == {}
+
+
+def test_check_types_is_opt_in_and_never_prints_values(tmp_path: Path, capsys):
+    (tmp_path / ".env.example").write_text("PORT= # @int\nSITE= # @url\n", encoding="utf-8")
+    (tmp_path / ".env").write_text("PORT=hidden\nSITE=https://example.org:private\n", encoding="utf-8")
+    args = ["--env", str(tmp_path / ".env"), "--example", str(tmp_path / ".env.example")]
+    assert main([*args, "--format", "json"]) == 0
+    assert "invalid_types" not in json.loads(capsys.readouterr().out)
+
+    assert main([*args, "--check-types"]) == 1
+    text = capsys.readouterr().out
+    assert "PORT (expected @int)" in text and "SITE (expected @url)" in text
+    assert main([*args, "--check-types", "--format", "json"]) == 1
+    output = capsys.readouterr().out
+    data = json.loads(output)
+    assert data["invalid_types"] == {"PORT": "int", "SITE": "url"}
+    assert data["ok"] is False
+    assert "hidden" not in text + output and "private" not in text + output
+
+
+def test_missing_and_malformed_values_are_distinct():
+    example = parse_env_text("A= # @int\nB= # @url\nC= # @int\nD= # @url")
+    env = parse_env_text("A=\nB=relative/path\nD=http://[broken")
+    report = compare_envs(env, example, check_types=True)
+    assert report.missing == ["C"]
+    assert report.invalid_types == {"A": "int", "B": "url", "D": "url"}

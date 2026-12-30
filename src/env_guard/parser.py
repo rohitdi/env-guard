@@ -12,10 +12,11 @@ class ParsedEnv:
     values: dict[str, str] = field(default_factory=dict)
     raw_values: dict[str, str] = field(default_factory=dict)
     duplicates: list[str] = field(default_factory=list)
+    annotations: dict[str, str] = field(default_factory=dict)
 
 
-def _strip_inline_comment(raw: str) -> str:
-    """Strip an unquoted `# comment` from the right side of a raw value."""
+def _split_inline_comment(raw: str) -> tuple[str, str]:
+    """Separate an unquoted `# comment` from the right side of a raw value."""
     in_single = False
     in_double = False
     escaped = False
@@ -32,8 +33,8 @@ def _strip_inline_comment(raw: str) -> str:
             in_double = not in_double
         elif ch == "#" and not in_single and not in_double:
             if idx == 0 or raw[idx - 1].isspace():
-                return raw[:idx].rstrip()
-    return raw.strip()
+                return raw[:idx].rstrip(), raw[idx + 1:].strip()
+    return raw.strip(), ""
 
 
 def _unquote(val: str) -> str:
@@ -70,7 +71,11 @@ def parse_env_text(text: str) -> ParsedEnv:
         if not _KEY_RE.match(key):
             continue
 
-        cleaned_raw = _strip_inline_comment(val_part.strip())
+        cleaned_raw, comment = _split_inline_comment(val_part.strip())
+        parsed.annotations.pop(key, None)
+        annotation = re.match(r"@(int|url)(?:\s|$)", comment)
+        if annotation:
+            parsed.annotations[key] = annotation.group(1)
         decoded = _unquote(cleaned_raw)
 
         if key in parsed.values and key not in parsed.duplicates:
