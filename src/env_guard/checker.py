@@ -1,7 +1,9 @@
 """Comparison and --fix logic for env-guard."""
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .parser import ParsedEnv, parse_env_file
 
@@ -12,16 +14,33 @@ class CheckReport:
     extra: list[str]
     empty: list[str]
     duplicates: list[str]
+    invalid_types: dict[str, str] = field(default_factory=dict)
 
     def has_errors(self, strict: bool = False) -> bool:
-        if self.missing:
+        if self.missing or self.invalid_types:
             return True
         if strict and (self.extra or self.empty or self.duplicates):
             return True
         return False
 
 
-def compare_envs(env_parsed: ParsedEnv, example_parsed: ParsedEnv) -> CheckReport:
+def _matches_type(value: str, kind: str) -> bool:
+    if kind == "int":
+        return re.fullmatch(r"[+-]?[0-9]+", value) is not None
+    if not value or any(ch.isspace() for ch in value):
+        return False
+    try:
+        url = urlsplit(value)
+        # Reading the port also checks for non-numeric and out-of-range values.
+        _ = url.port
+        return bool(url.scheme and url.hostname)
+    except ValueError:
+        return False
+
+
+def compare_envs(
+    env_parsed: ParsedEnv, example_parsed: ParsedEnv, *, check_types: bool = False
+) -> CheckReport:
     """Compare parsed .env against parsed .env.example."""
     env_keys = env_parsed.values
     ex_keys = example_parsed.values
@@ -31,11 +50,18 @@ def compare_envs(env_parsed: ParsedEnv, example_parsed: ParsedEnv) -> CheckRepor
     empty = [k for k, v in env_keys.items() if v == ""]
     duplicates = list(env_parsed.duplicates)
 
+    invalid_types = {}
+    if check_types:
+        for key, kind in example_parsed.annotations.items():
+            if key in env_keys and not _matches_type(env_keys[key], kind):
+                invalid_types[key] = kind
+
     return CheckReport(
         missing=missing,
         extra=extra,
         empty=empty,
         duplicates=duplicates,
+        invalid_types=invalid_types,
     )
 
 

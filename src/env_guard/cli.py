@@ -33,6 +33,10 @@ def format_text_report(report: CheckReport, color: bool) -> str:
         header = _paint(f"Missing keys ({len(report.missing)}):", RED, color)
         items = "\n".join(f"  - {k}" for k in report.missing)
         sections.append(f"{header}\n{items}")
+    if report.invalid_types:
+        header = _paint(f"Invalid types ({len(report.invalid_types)}):", RED, color)
+        items = "\n".join(f"  - {key} (expected @{kind})" for key, kind in report.invalid_types.items())
+        sections.append(f"{header}\n{items}")
     if report.empty:
         header = _paint(f"Empty keys ({len(report.empty)}):", YELLOW, color)
         items = "\n".join(f"  - {k}" for k in report.empty)
@@ -59,6 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--env", default=".env", help="Path to .env file (default: .env).")
     parser.add_argument("--example", default=".env.example", help="Path to .env.example file (default: .env.example).")
     parser.add_argument("--fix", action="store_true", help="Append missing keys from example to .env.")
+    parser.add_argument("--check-types", action="store_true", help="Check @int and @url annotations in the example.")
     parser.add_argument("--strict", action="store_true", help="Exit non-zero on extra, empty, or duplicate keys too.")
     parser.add_argument("--format", choices=["text", "json"], default="text", help="Output format (default: text).")
     parser.add_argument("--no-color", action="store_true", help="Disable ANSI color output.")
@@ -89,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         env_parsed = ParsedEnv()
 
     example_parsed = parse_env_file(example_path)
-    report = compare_envs(env_parsed, example_parsed)
+    report = compare_envs(env_parsed, example_parsed, check_types=args.check_types)
 
     if args.format == "json":
         payload = {
@@ -100,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
             "added": added,
             "ok": not report.has_errors(strict=args.strict),
         }
+        if args.check_types:
+            payload["invalid_types"] = report.invalid_types
         print(json.dumps(payload, indent=2))
     else:
         color = _use_color(args.no_color)

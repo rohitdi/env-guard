@@ -5,7 +5,7 @@ Compare `.env` against `.env.example` to catch missing, extra, empty, and duplic
 ## Features
 
 - Reports **missing**, **empty**, **extra**, and **duplicate** variables without ever printing secret values.
-- Parses comments, inline `#` comments, single quotes, double-quoted values spanning multiple lines, escaped characters, `export KEY=`, and `=` inside values.
+- Parses comments, inline `#` comments, single quotes, multiline double-quoted values, escaped characters, `export KEY=`, and `=` inside values.
 - `--fix` appends missing keys from `.env.example` safely without touching existing values.
 - `--strict` mode for CI pipelines (fails on extra, empty, or duplicate keys too).
 - `--format json` output for scripts, plus ANSI color output respecting `NO_COLOR` and non-TTY streams.
@@ -50,12 +50,23 @@ env-guard --fix
 env-guard --strict
 ```
 
+### Optional type checks
+
+Start an inline comment in `.env.example` with a type, then run `env-guard --check-types`:
+
+```dotenv
+PORT=3000 # @int
+API_URL=https://example.org # @url
+```
+
+`@int` accepts decimal digits with an optional sign. `@url` requires a scheme and host, without whitespace. Missing keys are reported separately. Present but empty or invalid values fail the check even without `--strict`. Reports show only the key and expected type (`invalid_types` in JSON). Without the flag, comments have no effect on validation.
+
 ### Exit codes
 
 | Code | Meaning |
 |---|---|
-| `0` | All required keys are present (and no extra/empty/duplicates if `--strict`). |
-| `1` | Missing keys found (or extra/empty/duplicates when `--strict` is enabled). |
+| `0` | All required keys are present and requested type checks pass (and no extra/empty/duplicates if `--strict`). |
+| `1` | Missing keys or failed type checks (or extra/empty/duplicates when `--strict` is enabled). |
 | `2` | `.env.example` not found or invalid arguments. |
 
 ## Running tests
@@ -71,7 +82,6 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and 
 ### Good first issues
 
 1. Add `--ignore-extra KEY1,KEY2` to allow known local-only keys even in `--strict` mode.
-2. Add a `--check-types` annotation convention in `.env.example` comments (e.g. `# @int`, `# @url`).
 
 ## Roadmap
 
